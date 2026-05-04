@@ -6,10 +6,10 @@ gives every conversation its own tab, plus a friends roster with world flags,
 best-friend pinning, and a hotkey-friendly minimize/maximize bar.
 
 ## Screenshots
+![Side1 Preview](https://raw.githubusercontent.com/Necrotress/Modern-MMO-PM/main/src/main/resources/ico/Side1.png)
+![Side2 Preview](https://raw.githubusercontent.com/Necrotress/Modern-MMO-PM/main/src/main/resources/ico/Side2.png)
+![Side3 Preview](https://raw.githubusercontent.com/Necrotress/Modern-MMO-PM/main/src/main/resources/ico/Side3.png)
 
-Modern MMO PM conversation view
-Modern MMO PM friends list
-Modern MMO PM minimized panel
 
 ## Features
 
