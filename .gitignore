@@ -1,10 +1,12 @@
 # Gradle
 .gradle/
 build/
+.gradletasknamecache
+local.properties
 !gradle/wrapper/gradle-wrapper.jar
 !gradle/wrapper/gradle-wrapper.properties
 
-# IntelliJ IDEA
+# IntelliJ IDEA / JetBrains
 .idea/
 *.iml
 *.iws
@@ -15,15 +17,37 @@ out/
 .classpath
 .project
 .settings/
+.factorypath
 bin/
 
-# VS Code
+# NetBeans
+nbproject/private/
+build.xml.data.properties
+build.xml.releasebackup
+build.xml.versionbackup
+
+# VS Code / Cursor
 .vscode/
+.history/
 
 # OS
 .DS_Store
 Thumbs.db
+ehthumbs.db
 desktop.ini
+
+# JVM crash logs (produced by gradlew runClient when the JVM aborts)
+hs_err_pid*.log
+replay_pid*.log
+
+# Editor swap / backup files
+*.swp
+*.swo
+*~
+
+# Patch / merge leftovers
+*.orig
+*.rej
 
 # Local environment
 *.log
