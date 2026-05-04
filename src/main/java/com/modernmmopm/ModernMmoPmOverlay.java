@@ -1,12 +1,12 @@
 package com.modernmmopm;
 
+import com.modernmmopm.model.AccountBadge;
 import com.modernmmopm.model.Conversation;
 import com.modernmmopm.model.ConversationMessage;
 import com.modernmmopm.model.FriendListEntry;
 import com.modernmmopm.model.WorldRegion;
-import com.modernmmopm.model.AccountBadge;
-import com.modernmmopm.util.NameSanitizer;
 import com.modernmmopm.util.EmojiTextFormatter;
+import com.modernmmopm.util.NameSanitizer;
 import com.modernmmopm.util.PmMessageFormatter;
 import java.awt.Color;
 import java.awt.Dimension;

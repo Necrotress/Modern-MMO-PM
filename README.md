@@ -1,41 +1,44 @@
 # Modern MMO PM
 
 A modern, MMO-style private-messaging panel for [RuneLite](https://runelite.net/).
-Replaces the cramped vanilla PM widget with a draggable, resizable overlay
-that gives every conversation its own tab, plus a friends roster with world
-flags, best-friend pinning, and a hotkey-friendly minimize/maximize bar.
+Replaces the cramped vanilla PM widget with a draggable, resizable overlay that
+gives every conversation its own tab, plus a friends roster with world flags,
+best-friend pinning, and a hotkey-friendly minimize/maximize bar.
 
 ## Screenshots
 
-Modern MMO PM conversation viewModern MMO PM friends listModern MMO PM minimized panel
+Modern MMO PM conversation view
+Modern MMO PM friends list
+Modern MMO PM minimized panel
 
 ## Features
 
 - **Per-friend conversation tabs** with unread badges, flash highlights, and
 drag-to-scroll when you have more tabs than fit on screen.
 - **Friends roster panel** showing online status, world number, server region
-flag (US East / US West / GB / AU / DE / BR), and same-world highlighting in green.
-- **Best friends** ★ — pin friends to the top of the roster (online best friends
-appear at the top of the online group, offline ones at the top of the offline
-group). Persists per account via the standard RuneLite config.
-- **Streamer mode** — hides world numbers (`???`), flags, and same-world
-highlighting; shuffles the non-best-friend ordering so viewers can't infer
+flag (US East / US West / GB / AU / DE / BR), and same-world highlighting in
+green.
+- **Best friends** - pin friends with the star button to the top of the roster.
+Online best friends sit at the top of the online group, offline ones at the
+top of the offline group. Persists per account via the standard RuneLite
+config.
+- **Streamer mode** - hides world numbers (`???`), flags, and same-world
+highlighting; shuffles the non-best-friend ordering so viewers cannot infer
 your world from the panel.
-- **Emoji shortcodes** — type `:D`, `<3`, `(Y)`, etc. and the panel renders the
+- **Account-type badges** - Ironman, HCIM, UIM, GIM, HCGIM, and Unranked GIM
+badges are shown next to the friend's name in the conversation header.
+- **Emoji shortcodes** - type `:D`, `<3`, `(Y)`, etc. and the panel renders the
 Unicode glyph, scaled to match the chat font size and clipped inside the
 message bubble.
-- **Customizable look** — chatbox / sender / receiver bubble colors and
+- **Customizable look** - chatbox / sender / receiver bubble colors and
 opacities, font family, font size, text outline, and tab placement
 (top / bottom / left / right).
-- **Mouse-wheel scrolling** (opt-in) — scroll wheel scrolls the active chat
+- **Mouse-wheel scrolling** (opt-in) - scroll wheel scrolls the active chat
 history or the friends roster when hovering over them.
-- **Configurable minimize hotkey** — bind any key combination to collapse or
+- **Configurable minimize hotkey** - bind any key combination to collapse or
 expand the panel without leaving the game.
 
 ## Configuration
-
-All settings live under the **Modern MMO PM** entry in the RuneLite config
-panel. Highlights:
 
 
 | Setting                     | Notes                                                          |
