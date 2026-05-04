@@ -1,6 +1,7 @@
 # Modern MMO PM
+<img src="https://raw.githubusercontent.com/Necrotress/Modern-MMO-PM/main/src/main/resources/ico/mmmopm.png" width="75" alt="Icon Preview">
 
-A modern, MMO-style private-messaging panel for [RuneLite](https://runelite.net/).
+A modern, MMO-style private-messaging panel.
 Replaces the cramped vanilla PM widget with a draggable, resizable overlay that
 gives every conversation its own tab, plus a friends roster with world flags,
 best-friend pinning, and a hotkey-friendly minimize/maximize bar.
