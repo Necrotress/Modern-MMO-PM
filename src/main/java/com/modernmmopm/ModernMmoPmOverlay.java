@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Objects;
 import javax.imageio.ImageIO;
 import javax.inject.Inject;
+import net.runelite.api.Client;
+import net.runelite.api.IndexedSprite;
 import net.runelite.api.MenuAction;
 import net.runelite.client.input.MouseListener;
 import net.runelite.client.input.MouseWheelListener;
@@ -56,7 +58,7 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 	private static final int COLLAPSED_HEIGHT = ACTION_BAR_HEIGHT + (PANEL_PAD * 2);
 	private static final int ICON_BUTTON_SIZE = 16;
 	private static final int FOOTER_BUTTON_GAP = 6;
-	private static final int PM_BUTTON_WIDTH = 28;
+	private static final int PM_BUTTON_WIDTH = ICON_BUTTON_SIZE;
 	private static final int FRIENDS_BUTTON_WIDTH = 52;
 	private static final int SCROLLBAR_WIDTH = 8;
 	private static final int SCROLLBAR_MIN_THUMB = 20;
@@ -116,6 +118,7 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 	}
 
 	private final ModernMmoPmPlugin plugin;
+	private final Client client;
 
 	private Map<String, Rectangle> tabBounds = new HashMap<>();
 	private Map<String, Rectangle> tabCloseBounds = new HashMap<>();
@@ -156,6 +159,7 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 	private String cachedEmojiFontFamily;
 	private boolean cachedEmojiFontResolved;
 	private final Map<AccountBadge, BufferedImage> accountBadgeImages = new HashMap<>();
+	private final Map<Integer, BufferedImage> chatIconImages = new HashMap<>();
 	private int lastExpandedWidth = DEFAULT_WIDTH;
 	private int lastExpandedHeight = DEFAULT_HEIGHT;
 	private Font cachedScaledEmojiFont;
@@ -165,13 +169,17 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 	private final BufferedImage scaledEmojiMeasurement = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
 
 	@Inject
-	public ModernMmoPmOverlay(ModernMmoPmPlugin plugin)
+	public ModernMmoPmOverlay(ModernMmoPmPlugin plugin, Client client)
 	{
 		super(plugin);
 		this.plugin = plugin;
+		this.client = client;
 		setPriority(PRIORITY_HIGH);
-		setLayer(OverlayLayer.ABOVE_SCENE);
-		setPosition(OverlayPosition.DYNAMIC);
+		// UNDER_WIDGETS so the panel stacks with other UI overlays and shows snap corners while alt-dragging.
+		setLayer(OverlayLayer.UNDER_WIDGETS);
+		// Base anchor is bottom-left. preferredPosition/preferredLocation override this when the user
+		// drags the panel; alt+right-click reset clears those and falls back to this position.
+		setPosition(OverlayPosition.BOTTOM_LEFT);
 		setMovable(true);
 		setResizable(true);
 		setSnappable(true);
@@ -227,6 +235,8 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 			return new Dimension(width, height);
 		}
 
+		drawExpandedShellBackground(graphics, width, height, base);
+
 		final ModernMmoPmConfig.TabLocation tabLocation = plugin.getConfig().tabLocation();
 		final Rectangle tabsRect;
 		final Rectangle mainRect;
@@ -253,8 +263,21 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 
 		drawTabs(graphics, conversations, tabsRect, tabLocation, absX, absY, base, nextHitboxes);
 		drawMainPanel(graphics, plugin.getActiveConversation(), mainRect, absX, absY, base, nextHitboxes);
+		drawExpandedShellBorder(graphics, width, height);
 		applyHitboxState(nextHitboxes);
 		return new Dimension(width, height);
+	}
+
+	private void drawExpandedShellBackground(Graphics2D graphics, int width, int height, Color base)
+	{
+		graphics.setColor(shade(base, 0.86f, plugin.getConfig().chatboxOpacity()));
+		graphics.fillRoundRect(0, 0, width - 1, height - 1, 8, 8);
+	}
+
+	private void drawExpandedShellBorder(Graphics2D graphics, int width, int height)
+	{
+		graphics.setColor(PANEL_BORDER);
+		graphics.drawRoundRect(0, 0, width - 1, height - 1, 8, 8);
 	}
 
 	private void drawCollapsedShell(Graphics2D graphics, int width, int absX, int absY, int unreadCount, HitboxState hitboxes)
@@ -552,7 +575,7 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 		layoutFooterActionButtons(footerRect, toggleRect, minimizeOnBottom, pmRect, friendsRect);
 		hitboxes.pmActionButtonBounds = new Rectangle(absX + pmRect.x, absY + pmRect.y, pmRect.width, pmRect.height);
 		hitboxes.friendsActionButtonBounds = new Rectangle(absX + friendsRect.x, absY + friendsRect.y, friendsRect.width, friendsRect.height);
-		drawActionButton(graphics, pmRect, "PM", hoveredPmActionButton);
+		drawMailButton(graphics, pmRect, hoveredPmActionButton);
 		drawFriendsActionButton(graphics, friendsRect, "Friends", hoveredFriendsActionButton, showFriendsRoster);
 
 		final FontMetrics messageFm = graphics.getFontMetrics(messageFont);
@@ -629,6 +652,24 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 				{
 					if (run.getText().isEmpty())
 					{
+						continue;
+					}
+					if (run.isChatIcon())
+					{
+						final BufferedImage chatIconImage = chatIconImage(run.getChatIconId());
+						if (chatIconImage != null)
+						{
+							final int iconSize = chatIconSize(messageFm);
+							final int iconY = textY - messageFm.getAscent() + Math.max(0, (messageFm.getHeight() - iconSize) / 2);
+							graphics.drawImage(chatIconImage, textX, iconY, iconSize, iconSize, null);
+							textX += iconSize;
+						}
+						else
+						{
+							graphics.setFont(messageFont);
+							drawText(graphics, run.getText(), textX, textY, run.getColor());
+							textX += messageFm.stringWidth(run.getText());
+						}
 						continue;
 					}
 					final Font runFont = run.isEmoji() && emojiFont != null ? emojiFont : messageFont;
@@ -1292,6 +1333,69 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 		return new MessageLayout(lines, bubbleWidth, bubbleHeight);
 	}
 
+	private static int chatIconSize(FontMetrics textMetrics)
+	{
+		return Math.max(1, textMetrics.getHeight());
+	}
+
+	private BufferedImage chatIconImage(int iconId)
+	{
+		if (iconId < 0)
+		{
+			return null;
+		}
+
+		final BufferedImage cached = chatIconImages.get(iconId);
+		if (cached != null)
+		{
+			return cached;
+		}
+
+		final IndexedSprite[] modIcons = client.getModIcons();
+		if (modIcons == null || iconId >= modIcons.length || modIcons[iconId] == null)
+		{
+			return null;
+		}
+
+		final BufferedImage image = indexedSpriteToImage(modIcons[iconId]);
+		if (image != null)
+		{
+			chatIconImages.put(iconId, image);
+		}
+		return image;
+	}
+
+	private static BufferedImage indexedSpriteToImage(IndexedSprite sprite)
+	{
+		final int width = sprite.getWidth();
+		final int height = sprite.getHeight();
+		final byte[] pixels = sprite.getPixels();
+		final int[] palette = sprite.getPalette();
+		if (width <= 0 || height <= 0 || pixels == null || palette == null)
+		{
+			return null;
+		}
+
+		final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+		final int pixelCount = Math.min(width * height, pixels.length);
+		for (int i = 0; i < pixelCount; i++)
+		{
+			final int paletteIndex = pixels[i] & 0xFF;
+			if (paletteIndex <= 0 || paletteIndex >= palette.length)
+			{
+				continue;
+			}
+
+			int color = palette[paletteIndex];
+			if ((color & 0xFF000000) == 0)
+			{
+				color |= 0xFF000000;
+			}
+			image.setRGB(i % width, i / width, color);
+		}
+		return image;
+	}
+
 	private BufferedImage accountBadgeImage(AccountBadge badge)
 	{
 		if (badge == null)
@@ -1823,18 +1927,30 @@ public class ModernMmoPmOverlay extends Overlay implements MouseListener, MouseW
 		}
 	}
 
-	private void drawActionButton(Graphics2D graphics, Rectangle rect, String label, boolean hovered)
+	private void drawMailButton(Graphics2D graphics, Rectangle rect, boolean hovered)
 	{
 		graphics.setColor(hovered ? new Color(34, 112, 56, 242) : new Color(14, 18, 26, 236));
 		graphics.fillRoundRect(rect.x, rect.y, rect.width, rect.height, 5, 5);
 		graphics.setColor(hovered ? new Color(118, 224, 142, 248) : new Color(170, 184, 222, 244));
 		graphics.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 5, 5);
-		graphics.setFont(overlayFont(Font.BOLD, Math.max(9, plugin.getConfig().fontSize() - 1)));
-		final FontMetrics fm = graphics.getFontMetrics();
-		drawText(graphics, label,
-			rect.x + Math.max(3, (rect.width - fm.stringWidth(label)) / 2),
-			rect.y + ((rect.height + fm.getAscent()) / 2) - 2,
-			HEADER_TEXT);
+		drawMailGlyph(graphics, rect);
+	}
+
+	private static void drawMailGlyph(Graphics2D graphics, Rectangle rect)
+	{
+		final int left = rect.x + Math.max(3, (rect.width - 10) / 2);
+		final int top = rect.y + Math.max(4, (rect.height - 8) / 2);
+		final int right = left + 10;
+		final int bottom = top + 8;
+		final int midX = left + 5;
+		final int foldY = top + 5;
+
+		graphics.setColor(HEADER_TEXT);
+		graphics.drawRect(left, top, 10, 7);
+		graphics.drawLine(left + 1, top + 1, midX, foldY);
+		graphics.drawLine(right - 1, top + 1, midX, foldY);
+		graphics.drawLine(left + 1, bottom - 1, midX - 1, foldY - 1);
+		graphics.drawLine(right - 1, bottom - 1, midX + 1, foldY - 1);
 	}
 
 	private void drawCloseGlyph(Graphics2D graphics, Rectangle rect, boolean hovered)

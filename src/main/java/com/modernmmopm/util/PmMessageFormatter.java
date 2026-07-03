@@ -10,6 +10,8 @@ import java.util.List;
 
 public final class PmMessageFormatter
 {
+	private static final Color NAMED_HIGHLIGHT_COLOR = new Color(0xFFFF00);
+
 	private PmMessageFormatter()
 	{
 	}
@@ -67,6 +69,18 @@ public final class PmMessageFormatter
 				continue;
 			}
 
+			if (lowerTag.startsWith("img="))
+			{
+				final int iconId = parseImageId(tag.substring(4));
+				if (iconId >= 0)
+				{
+					flushRun(runs, text, currentColor);
+					runs.add(StyledRun.chatIcon(stripped.substring(i, closing + 1), currentColor, iconId));
+					i = closing;
+					continue;
+				}
+			}
+
 			if (lowerTag.startsWith("col="))
 			{
 				final Color parsedColor = parseColor(tag.substring(4));
@@ -75,6 +89,17 @@ public final class PmMessageFormatter
 					flushRun(runs, text, currentColor);
 					colorStack.push(currentColor);
 					currentColor = parsedColor;
+					i = closing;
+					continue;
+				}
+			}
+			else if (lowerTag.startsWith("col"))
+			{
+				final Color namedColor = parseNamedColor(tag.substring(3), defaultColor);
+				if (namedColor != null)
+				{
+					flushRun(runs, text, currentColor);
+					currentColor = namedColor;
 					i = closing;
 					continue;
 				}
@@ -103,6 +128,7 @@ public final class PmMessageFormatter
 		}
 
 		final FontMetrics resolvedEmojiMetrics = emojiMetrics != null ? emojiMetrics : textMetrics;
+		final int chatIconWidth = chatIconWidth(textMetrics);
 		final List<StyledToken> tokens = tokenize(runs);
 		final List<StyledLine> lines = new ArrayList<>();
 		final LineBuilder lineBuilder = new LineBuilder();
@@ -117,8 +143,7 @@ public final class PmMessageFormatter
 				continue;
 			}
 
-			final FontMetrics tokenMetrics = token.emoji ? resolvedEmojiMetrics : textMetrics;
-			final int tokenWidth = tokenMetrics.stringWidth(token.text);
+			final int tokenWidth = tokenWidth(token, textMetrics, resolvedEmojiMetrics, chatIconWidth);
 			if (token.whitespace)
 			{
 				if (lineBuilder.isEmpty())
@@ -127,7 +152,7 @@ public final class PmMessageFormatter
 				}
 				if (lineBuilder.width + tokenWidth <= safeMaxWidth)
 				{
-					lineBuilder.append(token.text, token.color, token.emoji, tokenWidth);
+					lineBuilder.append(token.text, token.color, token.emoji, token.chatIconId, tokenWidth);
 				}
 				else
 				{
@@ -145,7 +170,7 @@ public final class PmMessageFormatter
 
 			if (lineBuilder.width + tokenWidth <= safeMaxWidth)
 			{
-				lineBuilder.append(token.text, token.color, token.emoji, tokenWidth);
+				lineBuilder.append(token.text, token.color, token.emoji, token.chatIconId, tokenWidth);
 				continue;
 			}
 
@@ -220,11 +245,17 @@ public final class PmMessageFormatter
 	private static void appendOrSplitToken(List<StyledLine> lines, LineBuilder lineBuilder, StyledToken token,
 		FontMetrics textMetrics, FontMetrics emojiMetrics, int maxWidth)
 	{
+		if (token.isChatIcon())
+		{
+			lineBuilder.append(token.text, token.color, false, token.chatIconId, chatIconWidth(textMetrics));
+			return;
+		}
+
 		final FontMetrics tokenMetrics = token.emoji ? emojiMetrics : textMetrics;
 		final int tokenWidth = tokenMetrics.stringWidth(token.text);
 		if (tokenWidth <= maxWidth)
 		{
-			lineBuilder.append(token.text, token.color, token.emoji, tokenWidth);
+			lineBuilder.append(token.text, token.color, token.emoji, token.chatIconId, tokenWidth);
 			return;
 		}
 
@@ -239,7 +270,7 @@ public final class PmMessageFormatter
 			final int glyphWidth = tokenMetrics.stringWidth(glyph);
 			if (chunkWidth > 0 && chunkWidth + glyphWidth > maxWidth)
 			{
-				lineBuilder.append(chunk.toString(), token.color, token.emoji, chunkWidth);
+				lineBuilder.append(chunk.toString(), token.color, token.emoji, token.chatIconId, chunkWidth);
 				lines.add(lineBuilder.build());
 				lineBuilder.clear();
 				chunk.setLength(0);
@@ -253,7 +284,7 @@ public final class PmMessageFormatter
 
 		if (chunkWidth > 0)
 		{
-			lineBuilder.append(chunk.toString(), token.color, token.emoji, chunkWidth);
+			lineBuilder.append(chunk.toString(), token.color, token.emoji, token.chatIconId, chunkWidth);
 		}
 	}
 
@@ -262,6 +293,12 @@ public final class PmMessageFormatter
 		final List<StyledToken> tokens = new ArrayList<>();
 		for (StyledRun run : runs)
 		{
+			if (run.isChatIcon())
+			{
+				tokens.add(new StyledToken(run.text, run.color, false, false, false, run.chatIconId));
+				continue;
+			}
+
 			final String text = run.text;
 			int index = 0;
 			while (index < text.length())
@@ -291,7 +328,7 @@ public final class PmMessageFormatter
 					index += Character.charCount(nextCp);
 				}
 
-				tokens.add(new StyledToken(text.substring(start, index), run.color, whitespace, false, emoji));
+				tokens.add(new StyledToken(text.substring(start, index), run.color, whitespace, false, emoji, -1));
 			}
 		}
 		return tokens;
@@ -308,7 +345,7 @@ public final class PmMessageFormatter
 		if (!runs.isEmpty())
 		{
 			final StyledRun previous = runs.get(runs.size() - 1);
-			if (previous.color.equals(color) && !previous.emoji)
+			if (previous.color.equals(color) && !previous.emoji && !previous.isChatIcon())
 			{
 				runs.set(runs.size() - 1, new StyledRun(previous.text + value, color, false));
 				text.setLength(0);
@@ -318,6 +355,47 @@ public final class PmMessageFormatter
 
 		runs.add(new StyledRun(value, color, false));
 		text.setLength(0);
+	}
+
+	private static int chatIconWidth(FontMetrics textMetrics)
+	{
+		return Math.max(1, textMetrics.getHeight());
+	}
+
+	private static int tokenWidth(StyledToken token, FontMetrics textMetrics, FontMetrics emojiMetrics, int chatIconWidth)
+	{
+		if (token.isChatIcon())
+		{
+			return chatIconWidth;
+		}
+
+		return (token.emoji ? emojiMetrics : textMetrics).stringWidth(token.text);
+	}
+
+	private static int parseImageId(String raw)
+	{
+		try
+		{
+			final int iconId = Integer.parseInt(raw.trim());
+			return iconId >= 0 ? iconId : -1;
+		}
+		catch (NumberFormatException ex)
+		{
+			return -1;
+		}
+	}
+
+	private static Color parseNamedColor(String raw, Color defaultColor)
+	{
+		if ("normal".equalsIgnoreCase(raw))
+		{
+			return defaultColor;
+		}
+		if ("highlight".equalsIgnoreCase(raw))
+		{
+			return NAMED_HIGHLIGHT_COLOR;
+		}
+		return null;
 	}
 
 	private static Color parseColor(String raw)
@@ -348,12 +426,24 @@ public final class PmMessageFormatter
 		private final String text;
 		private final Color color;
 		private final boolean emoji;
+		private final int chatIconId;
 
 		public StyledRun(String text, Color color, boolean emoji)
+		{
+			this(text, color, emoji, -1);
+		}
+
+		private StyledRun(String text, Color color, boolean emoji, int chatIconId)
 		{
 			this.text = text;
 			this.color = color;
 			this.emoji = emoji;
+			this.chatIconId = chatIconId;
+		}
+
+		private static StyledRun chatIcon(String text, Color color, int chatIconId)
+		{
+			return new StyledRun(text, color, false, chatIconId);
 		}
 
 		public String getText()
@@ -369,6 +459,16 @@ public final class PmMessageFormatter
 		public boolean isEmoji()
 		{
 			return emoji;
+		}
+
+		public boolean isChatIcon()
+		{
+			return chatIconId >= 0;
+		}
+
+		public int getChatIconId()
+		{
+			return chatIconId;
 		}
 	}
 
@@ -401,19 +501,26 @@ public final class PmMessageFormatter
 		private final boolean whitespace;
 		private final boolean newline;
 		private final boolean emoji;
+		private final int chatIconId;
 
-		private StyledToken(String text, Color color, boolean whitespace, boolean newline, boolean emoji)
+		private StyledToken(String text, Color color, boolean whitespace, boolean newline, boolean emoji, int chatIconId)
 		{
 			this.text = text;
 			this.color = color;
 			this.whitespace = whitespace;
 			this.newline = newline;
 			this.emoji = emoji;
+			this.chatIconId = chatIconId;
 		}
 
 		private static StyledToken newline()
 		{
-			return new StyledToken("", Color.WHITE, false, true, false);
+			return new StyledToken("", Color.WHITE, false, true, false, -1);
+		}
+
+		private boolean isChatIcon()
+		{
+			return chatIconId >= 0;
 		}
 	}
 
@@ -427,7 +534,7 @@ public final class PmMessageFormatter
 			return runs.isEmpty();
 		}
 
-		private void append(String text, Color color, boolean emoji, int addedWidth)
+		private void append(String text, Color color, boolean emoji, int chatIconId, int addedWidth)
 		{
 			if (text.isEmpty())
 			{
@@ -437,7 +544,7 @@ public final class PmMessageFormatter
 			if (!runs.isEmpty())
 			{
 				final StyledRun previous = runs.get(runs.size() - 1);
-				if (previous.color.equals(color) && previous.emoji == emoji)
+				if (!previous.isChatIcon() && chatIconId < 0 && previous.color.equals(color) && previous.emoji == emoji)
 				{
 					runs.set(runs.size() - 1, new StyledRun(previous.text + text, color, emoji));
 					width += addedWidth;
@@ -445,7 +552,7 @@ public final class PmMessageFormatter
 				}
 			}
 
-			runs.add(new StyledRun(text, color, emoji));
+			runs.add(new StyledRun(text, color, emoji, chatIconId));
 			width += addedWidth;
 		}
 
